@@ -21,12 +21,103 @@ sys.path.insert(0, str(HOME / "bin" / "plugins" / FOLDER))
 from settings import Settings, load, save
 
 COOKIE = "luxtronik_settings"
+LANG_COOKIE = "luxtronik_language"
 COOKIE_PATH = "/admin/plugins/" + FOLDER + "/"
-PHASES = {
-    "idle": "Bereit", "queued": "Anforderung eingereiht", "preparing": "Regler wird vorbereitet",
-    "confirming": "Wartet auf den Verdichter", "heating": "Warmwasserladung läuft",
-    "ending": "Ladeende wird geprüft", "ready": "Abgeschlossen", "failed": "Anforderung fehlgeschlagen",
+LANGS = {"en": "en", "de": "de-CH"}
+TEXT = {
+    "language": ("Language", "Sprache"),
+    "tagline": ("Connect your heat pump to Loxone", "Wärmepumpe und Loxone verbinden"),
+    "illustration": ("Heat pump illustration", "Illustration einer Wärmepumpe"),
+    "water": ("Hot water", "Warmwasser"),
+    "manual": ("Manual", "Manuell"),
+    "preheat": ("Legionella preheating", "Legionellen-Vorwärmung"),
+    "health": ("Check API connectivity", "API-Erreichbarkeit prüfen"),
+    "health_about": ("<code>GET /health</code> on port <code>8074</code> checks whether the service is reachable.",
+                     "<code>GET /health</code> auf Port <code>8074</code> prüft, ob der Dienst erreichbar ist."),
+    "settings": ("Settings", "Einstellungen"),
+    "saved": ("Settings saved.", "Einstellungen gespeichert."),
+    "secure_required": ("Sign in over HTTPS to change settings.",
+                        "Einstellungen benötigen einen angemeldeten HTTPS-Zugang."),
+    "form_invalid": ("The form data is invalid.", "Die Formulardaten sind ungültig."),
+    "session_invalid": ("Your session could not be verified. Reload the page.",
+                        "Die Anfrage gehört zu keiner gültigen Sitzung. Bitte Seite neu laden."),
+    "setup_required": ("Run the setup script to configure the plugin.",
+                       "Für die Ersteinrichtung bitte das Einrichtungsskript ausführen."),
+    "busy": ("Settings can be changed once the current or unresolved hot water run ends.",
+             "Während eines laufenden oder ungeklärten Warmwasserlaufs können die Einstellungen nicht geändert werden."),
+    "values_invalid": ("An address or credential is in an invalid format.",
+                       "Adressen oder Zugangsdaten haben ein ungültiges Format."),
+    "save_failed": ("Settings could not be saved.", "Einstellungen konnten nicht gespeichert werden."),
+    "unavailable": ("The service is currently unreachable.", "Der Dienst ist derzeit nicht erreichbar."),
+    "idle": ("Ready", "Bereit"),
+    "queued": ("Request queued", "Anforderung eingereiht"),
+    "preparing": ("Preparing the controller", "Regler wird vorbereitet"),
+    "confirming": ("Waiting for the compressor", "Wartet auf den Verdichter"),
+    "heating": ("Heating water", "Warmwasserladung läuft"),
+    "ending": ("Checking whether heating has ended", "Ladeende wird geprüft"),
+    "ready": ("Completed", "Abgeschlossen"),
+    "failed": ("Request failed", "Anforderung fehlgeschlagen"),
+    "unknown": ("Unknown", "Unbekannt"),
+    "no_sample": ("No reading", "Kein Messwert"),
+    "last_sample": ("last reading", "letzte Messung"),
+    "temperature": ("Tank temperature", "Speichertemperatur"),
+    "compressor": ("Compressor confirmed for hot water", "Verdichter für Warmwasser bestätigt"),
+    "yes": ("Yes", "Ja"),
+    "no": ("No", "Nein"),
+    "handover": ("Electric heater handover", "Elektroboiler-Freigabe"),
+    "active": ("Active", "Aktiv"),
+    "inactive": ("Inactive", "Inaktiv"),
+    "error": ("Error code", "Fehlercode"),
+    "setup": ("Run initial setup over SSH as the LoxBerry service user.",
+              "Ersteinrichtung per SSH als LoxBerry-Dienstbenutzer."),
+    "https": ('To edit credentials, open the <a href="{url}">HTTPS page</a> and sign in to LoxBerry.',
+              'Zum Ändern der Zugangsdaten die <a href="{url}">HTTPS-Seite</a> mit deinem LoxBerry-Webzugang öffnen.'),
+    "heat_pump": ("Heat pump IPv4 address", "Wärmepumpe IPv4"),
+    "miniserver": ("Loxone Miniserver IPv4 address", "Loxone Miniserver IPv4"),
+    "empty_fields": ("Blank password fields retain their saved values. Changes apply when the service is idle.",
+                     "Leere Passwortfelder behalten den gespeicherten Wert. Änderungen werden im Leerlauf übernommen."),
+    "web_password": ("Luxtronik web password", "Luxtronik-Webkennwort"),
+    "installer_code": ("Luxtronik installer code", "Luxtronik-Installateurcode"),
+    "token": ("Loxone API token", "Loxone-API-Token"),
+    "generate": ("Generate token", "Token generieren"),
+    "show": ("Show", "Anzeigen"),
+    "hide": ("Hide", "Ausblenden"),
+    "copy": ("Copy", "Kopieren"),
+    "generated": ("New token generated. It takes effect after you save the settings.",
+                  "Neuer Token erzeugt. Erst beim Speichern wird er übernommen."),
+    "copied": ("Token copied.", "Token kopiert."),
+    "selected": ("Token selected. Use your copy shortcut to copy it.", "Token ausgewählt. Kopiere ihn mit deinem Tastenkürzel."),
+    "rotate": ("Update the authorization header in Loxone after changing the token.",
+               "Bei einem Tokenwechsel auch den Autorisierungsheader in Loxone aktualisieren."),
+    "save": ("Save settings", "Einstellungen speichern"),
+    "help": ("About and help", "Beschreibung und Hilfe"),
+    "purpose": ("Luxtronik connects Loxone to the heat pump. The hot water module starts heating and checks compressor operation, temperature and the end of the cycle. The plugin combines Modbus with the Luxtronik web interface to run the full start sequence.",
+                "Luxtronik verbindet Loxone mit der Wärmepumpe. Das Warmwasser-Modul startet die Ladung und prüft Verdichterbetrieb, Temperatur und Ladeende. Für die vollständige Startfolge verbindet das Plugin Modbus mit dem Luxtronik-Webinterface."),
+    "models": ("Tested models and requirements", "Getestete Modelle und Voraussetzungen"),
+    "compatibility": ("Tested with alpha innotec <strong>LWCV 122R3</strong>. The controller reports <strong>LW 12</strong>, <strong>Luxtronik 2.1</strong>, controller ID <strong>CMD_9</strong> and firmware <strong>V3.92.3</strong>.",
+                      "Getestet mit alpha innotec <strong>LWCV 122R3</strong>. Der Regler meldet <strong>LW 12</strong>, <strong>Luxtronik 2.1</strong>, Kennung <strong>CMD_9</strong> und Firmware <strong>V3.92.3</strong>."),
+    "prerequisites": ("The tested setup uses automatic hot water, 10 K hysteresis and a 54 °C Extra profile. It requires Modbus TCP (502), the Luxtronik WebSocket (8214) and controller credentials. Validate other models and firmware versions before use.",
+                      "Die getestete Anlage nutzt Warmwasser-Automatik, 10 K Hysterese und ein Extra-Profil von 54 °C. Erforderlich sind Modbus TCP (502), das Luxtronik-Webinterface mit WebSocket (8214) und Reglerzugänge. Andere Modelle und Firmwarestände benötigen eine eigene Prüfung."),
+    "examples": ("Loxone setup and example requests", "Loxone einrichten und Beispielaufrufe"),
+    "virtual_output": ("Add a virtual HTTP output with base URL <code>{url}</code>. Set both the On and Off commands to <code>POST</code> with the header <code>Authorization: Bearer &lt;TOKEN&gt;</code>.",
+                       "Lege einen virtuellen HTTP-Ausgang mit Basisadresse <code>{url}</code> an. Setze für Ein und Aus die Methode <code>POST</code> und den Header <code>Authorization: Bearer &lt;TOKEN&gt;</code>."),
+    "function": ("Function", "Funktion"),
+    "path": ("Path", "Pfad"),
+    "body": ("POST body", "POST-Inhalt"),
+    "manual_52": ("Manual water heating to 52 °C", "Manuell bis 52 °C"),
+    "preheat_54": ("Legionella preheating to 54 °C", "Legionellen-Vorwärmung bis 54 °C"),
+    "cancel": ("Cancel a run", "Lauf abbrechen"),
+    "cancel_mode": ("Path of the active mode", "Pfad des laufenden Modus"),
+    "sequence": ("Use a new positive sequence number for each run. For an analog output command, pass it as {value}. Repeating a sequence number does not start another run.",
+                 "Für jeden neuen Lauf eine neue positive Laufnummer senden. Bei einem analogen Ausgangsbefehl den Wert mit {value} einsetzen. Wiederholungen derselben Laufnummer starten keine weitere Ladung."),
+    "virtual_input": ("Add a virtual HTTP input at <code>{url}/loxone/status</code> to receive status updates. Read the fields with these Loxone command recognition patterns:",
+                      "Für die Rückmeldung einen virtuellen HTTP-Eingang auf <code>{url}/loxone/status</code> anlegen. Die Felder mit diesen Loxone-Befehlserkennungen auslesen:"),
+    "status_codes": ("<code>busy=1</code> means the service is busy. <code>manual_done</code> returns the finished run number. <code>phase=50</code> indicates success and <code>phase=90</code> indicates failure.",
+                     "<code>busy=1</code> bedeutet belegt. <code>manual_done</code> meldet das Ende mit der jeweiligen Laufnummer. <code>phase=50</code> bedeutet Erfolg, <code>phase=90</code> Fehler."),
+    "heater": ("Loxone can enable the electric heater when <code>legionella_ready</code> matches the current run number and the boiler sensor provides a valid reading of at least 54 °C. Loxone controls the electric heater.",
+               "Die Freigabe des Elektroboilers verlangt die aktuelle Laufnummer in <code>legionella_ready</code> und einen gültigen Boilerfühlerwert ab 54 °C. Loxone steuert den Elektroboiler."),
 }
+PHASES = {"idle", "queued", "preparing", "confirming", "heating", "ending", "ready", "failed"}
 
 
 def api(path):
@@ -43,22 +134,43 @@ def secure_admin():
     return os.getenv("HTTPS", "").lower() == "on" and bool(os.getenv("REMOTE_USER"))
 
 
-def authorized_form(form):
+def cookies():
+    try:
+        return SimpleCookie(os.getenv("HTTP_COOKIE", ""))
+    except CookieError:
+        return SimpleCookie()
+
+
+def language(query, jar):
+    selected = query.get("lang", [""])[0]
+    if selected in LANGS:
+        return selected, True
+    stored = jar[LANG_COOKIE].value if LANG_COOKIE in jar else ""
+    if stored in LANGS:
+        return stored, False
+    for option in os.getenv("HTTP_ACCEPT_LANGUAGE", "").split(","):
+        tag, _, quality = option.strip().partition(";q=")
+        primary = tag.lower().split("-")[0]
+        try:
+            if primary in LANGS and (not quality or float(quality) > 0):
+                return primary, False
+        except ValueError:
+            continue
+    return "en", False
+
+
+def authorized_form(form, jar):
     host = os.getenv("HTTP_HOST", "")
     origin = os.getenv("HTTP_ORIGIN", "")
     if not secure_admin() or not host or origin != "https://" + host:
         return False
-    try:
-        jar = SimpleCookie(os.getenv("HTTP_COOKIE", ""))
-        supplied = form.get("csrf", [""])[0]
-        return COOKIE in jar and hmac.compare_digest(supplied.encode(), jar[COOKIE].value.encode())
-    except CookieError:
-        return False
+    supplied = form.get("csrf", [""])[0]
+    return COOKIE in jar and hmac.compare_digest(supplied.encode(), jar[COOKIE].value.encode())
 
 
-def change(current):
+def change(current, jar):
     if not secure_admin():
-        return 403, "Einstellungen benötigen einen angemeldeten HTTPS-Zugang."
+        return 403, "secure_required"
     try:
         size = int(os.getenv("CONTENT_LENGTH", "0"))
         if not 1 <= size <= 4096 or os.getenv("CONTENT_TYPE") != "application/x-www-form-urlencoded":
@@ -70,130 +182,142 @@ def change(current):
         if any(len(values) != 1 for values in form.values()):
             raise ValueError
     except (ValueError, UnicodeError):
-        return 400, "Die Formulardaten sind ungültig."
-    if not authorized_form(form):
-        return 403, "Die Anfrage gehört zu keiner gültigen Sitzung. Bitte Seite neu laden."
+        return 400, "form_invalid"
+    if not authorized_form(form, jar):
+        return 403, "session_invalid"
     if current is None:
-        return 409, "Für die Ersteinrichtung bitte das Einrichtungsskript ausführen."
+        return 409, "setup_required"
     status = api("/loxone/status")
     if status is None or status.get("busy") != 0:
-        return 409, "Während eines laufenden oder ungeklärten Warmwasserlaufs können die Einstellungen nicht geändert werden."
+        return 409, "busy"
     fields = {name: values[0].strip() for name, values in form.items() if name != "csrf"}
     for name in ("web_password", "installer_code", "api_token"):
         fields[name] = fields[name] or getattr(current, name)
     try:
         save(CONFIG, Settings(**fields))
     except ValueError:
-        return 400, "Adressen oder Zugangsdaten haben ein ungültiges Format."
+        return 400, "values_invalid"
     except OSError:
-        return 500, "Einstellungen konnten nicht gespeichert werden."
+        return 500, "save_failed"
     return 303, ""
 
 
-def warm_water(data):
+def warm_water(data, t):
     if not data:
-        return "<p>Der Dienst ist derzeit nicht erreichbar.</p>"
-    phase = PHASES.get(data.get("phase"), "Unbekannt")
+        return f"<p>{t('unavailable')}</p>"
+    phase = data.get("phase")
     temp = data.get("hot_water_c")
     age = data.get("sample_age_seconds")
-    measurement = "Kein Messwert" if type(temp) not in (int, float) else f"{temp:.1f} °C"
+    measurement = t("no_sample") if type(temp) not in (int, float) else f"{temp:.1f} °C"
     if type(age) in (int, float) and age > 15:
-        measurement += " (letzte Messung)"
-    values = [("Status", phase), ("Speichertemperatur", measurement),
-              ("Verdichter für Warmwasser bestätigt", "Ja" if data.get("compressor_confirmed") else "Nein"),
-              ("Elektroboiler-Freigabe", "Aktiv" if data.get("handover_ready") else "Inaktiv")]
-    if data.get("phase") == "failed":
-        values.append(("Fehlercode", str(data.get("reason", ""))[:100]))
+        measurement += f" ({t('last_sample')})"
+    values = [("Status", t(phase if phase in PHASES else "unknown")),
+              (t("temperature"), measurement),
+              (t("compressor"), t("yes" if data.get("compressor_confirmed") else "no")),
+              (t("handover"), t("active" if data.get("handover_ready") else "inactive"))]
+    if phase == "failed":
+        values.append((t("error"), str(data.get("reason", ""))[:100]))
     return "<dl>" + "".join(f"<div><dt>{label}</dt><dd>{html.escape(value)}</dd></div>" for label, value in values) + "</dl>"
 
 
-def form(current, csrf):
+def form(current, csrf, lang, https_url, t):
     if current is None:
         script = HOME / "bin" / "plugins" / FOLDER / "configure.py"
-        return f"<p>Ersteinrichtung per SSH als LoxBerry-Dienstbenutzer.</p><pre>sudo -u loxberry /usr/bin/python3 {html.escape(str(script))}</pre>"
+        return f"<p>{t('setup')}</p><pre>sudo -u loxberry /usr/bin/python3 {html.escape(str(script))}</pre>"
     if not csrf:
-        return '<p>Zum Ändern der Zugangsdaten die <a id="https-page" href="">HTTPS-Seite</a> mit deinem LoxBerry-Webzugang öffnen.</p>'
-    return f"""<form method="post" action="index.cgi">
+        return f"<p>{t('https').format(url=https_url)}</p>"
+    strings = " ".join(f'data-{key}="{html.escape(t(key), quote=True)}"'
+                       for key in ("show", "hide", "generated", "copied", "selected"))
+    return f"""<form method="post" action="index.cgi?lang={lang}">
 <input type="hidden" name="csrf" value="{html.escape(csrf)}">
-<label>Wärmepumpe IPv4<input name="lux_host" value="{html.escape(current.lux_host)}" required></label>
-<label>Loxone Miniserver IPv4<input name="loxone_peer" value="{html.escape(current.loxone_peer)}" required></label>
-<p>Leere Passwortfelder behalten den gespeicherten Wert. Änderungen werden im Leerlauf übernommen.</p>
-<label>Luxtronik-Webkennwort<input name="web_password" type="password" autocomplete="new-password" inputmode="numeric" maxlength="6" pattern="[0-9]{{6}}"></label>
-<label>Luxtronik-Installateurcode<input name="installer_code" type="password" autocomplete="new-password" inputmode="numeric" maxlength="4" pattern="[0-9]{{4}}"></label>
-<div class="token-field">
-<label>Loxone-API-Token<input id="api-token" name="api_token" type="password" autocomplete="new-password" minlength="24" maxlength="128"></label>
+<label>{t('heat_pump')}<input name="lux_host" value="{html.escape(current.lux_host)}" required></label>
+<label>{t('miniserver')}<input name="loxone_peer" value="{html.escape(current.loxone_peer)}" required></label>
+<p>{t('empty_fields')}</p>
+<label>{t('web_password')}<input name="web_password" type="password" autocomplete="new-password" inputmode="numeric" maxlength="6" pattern="[0-9]{{6}}"></label>
+<label>{t('installer_code')}<input name="installer_code" type="password" autocomplete="new-password" inputmode="numeric" maxlength="4" pattern="[0-9]{{4}}"></label>
+<div class="token-field" id="token-field" {strings}>
+<label>{t('token')}<input id="api-token" name="api_token" type="password" autocomplete="new-password" minlength="24" maxlength="128"></label>
 <div class="actions">
-<button type="button" id="generate-token">Token generieren</button>
-<button type="button" id="show-token" disabled>Anzeigen</button>
-<button type="button" id="copy-token" disabled>Kopieren</button>
+<button type="button" id="generate-token">{t('generate')}</button>
+<button type="button" id="show-token" disabled>{t('show')}</button>
+<button type="button" id="copy-token" disabled>{t('copy')}</button>
 </div>
 <p id="token-notice" role="status"></p>
-<p>Bei einem Tokenwechsel auch den Autorisierungsheader in Loxone aktualisieren.</p>
+<p>{t('rotate')}</p>
 </div>
-<button type="submit">Einstellungen speichern</button>
+<button type="submit">{t('save')}</button>
 </form>"""
 
 
-def help_content(base_url):
-    return f"""<section id="hilfe"><h2>Beschreibung und Hilfe</h2>
-<p>Luxtronik verbindet Loxone mit der Wärmepumpe. Das Warmwasser-Modul startet die Ladung
-und prüft Verdichterbetrieb, Temperatur und Ladeende. Modbus allein bildet die benötigte Reglerfolge
-für einen zuverlässigen Start nicht vollständig ab. Das Plugin ergänzt sie über das Luxtronik-Webinterface.</p>
+def help_content(base_url, t):
+    placeholder = '<code>{"sequence":"&lt;v.0&gt;"}</code>'
+    return f"""<section id="hilfe"><h2>{t('help')}</h2>
+<p>{t('purpose')}</p>
 <details>
-<summary>Getestete Modelle und Voraussetzungen</summary>
-<p>Getestet mit alpha innotec <strong>LWCV 122R3</strong>. Der Regler meldet <strong>LW 12</strong>,
-<strong>Luxtronik 2.1</strong>, Kennung <strong>CMD_9</strong> und Firmware <strong>V3.92.3</strong>.</p>
-<p>Die getestete Anlage nutzt Warmwasser-Automatik, 10 K Hysterese und ein Extra-Profil von 54 °C.
-Erforderlich sind Modbus TCP (502), das Luxtronik-Webinterface mit WebSocket (8214) und passende
-Zugangsdaten. Die Warmwassersteuerung ist für die getestete Firmware freigegeben.
-Andere Modelle und Firmwarestände benötigen eine eigene Prüfung.</p>
+<summary>{t('models')}</summary>
+<p>{t('compatibility')}</p>
+<p>{t('prerequisites')}</p>
 </details>
 <details id="loxone-beispiele">
-<summary>Loxone einrichten und Beispielaufrufe</summary>
-<p>Lege einen virtuellen HTTP-Ausgang mit Basisadresse <code>{base_url}</code> an.
-Setze bei den Ausgangsbefehlen für Ein und Aus die Methode <code>POST</code> und den Header
-<code>Authorization: Bearer &lt;TOKEN&gt;</code>.</p>
-<table><thead><tr><th>Funktion</th><th>Pfad</th><th>POST-Inhalt</th></tr></thead>
+<summary>{t('examples')}</summary>
+<p>{t('virtual_output').format(url=base_url)}</p>
+<table><thead><tr><th>{t('function')}</th><th>{t('path')}</th><th>{t('body')}</th></tr></thead>
 <tbody>
-<tr><td>Manuell bis 52 °C</td><td><code>/loxone/manual</code></td><td><code>{{"sequence":"42"}}</code></td></tr>
-<tr><td>Legionellen-Vorwärmung bis 54 °C</td><td><code>/loxone/legionella</code></td><td><code>{{"sequence":"43"}}</code></td></tr>
-<tr><td>Lauf abbrechen</td><td>Pfad des laufenden Modus</td><td><code>{{"sequence":"0"}}</code></td></tr>
+<tr><td>{t('manual_52')}</td><td><code>/loxone/manual</code></td><td><code>{{"sequence":"42"}}</code></td></tr>
+<tr><td>{t('preheat_54')}</td><td><code>/loxone/legionella</code></td><td><code>{{"sequence":"43"}}</code></td></tr>
+<tr><td>{t('cancel')}</td><td>{t('cancel_mode')}</td><td><code>{{"sequence":"0"}}</code></td></tr>
 </tbody></table>
-<p>Für jeden neuen Lauf eine neue positive Laufnummer senden. Bei einem analogen Ausgangsbefehl
-den Wert mit <code>{{"sequence":"&lt;v.0&gt;"}}</code> einsetzen. Wiederholungen derselben
-Laufnummer starten keine weitere Ladung.</p>
-<p>Für die Rückmeldung einen virtuellen HTTP-Eingang auf <code>{base_url}/loxone/status</code> anlegen.
-Zum Auslesen der Felder in Loxone die Befehlserkennung <code>"phase":&#92;v</code>, <code>"busy":&#92;v</code>,
-<code>"manual_done":&#92;v</code>, <code>"legionella_ready":&#92;v</code> und
-<code>"legionella_failed":&#92;v</code> verwenden.</p>
-<p><code>busy=1</code> bedeutet belegt. <code>manual_done</code> meldet das Ende mit der jeweiligen
-Laufnummer. <code>phase=50</code> bedeutet Erfolg, <code>phase=90</code> Fehler. Für die Freigabe
-des Elektroboilers muss <code>legionella_ready</code> zur aktuellen Laufnummer passen und der
-Boilerfühler mindestens 54 °C gültig melden. Der Elektroboiler wird weiterhin in Loxone gesteuert.</p>
+<p>{t('sequence').format(value=placeholder)}</p>
+<p>{t('virtual_input').format(url=base_url)}
+<code>"phase":&#92;v</code>, <code>"busy":&#92;v</code>, <code>"manual_done":&#92;v</code>,
+<code>"legionella_ready":&#92;v</code>, <code>"legionella_failed":&#92;v</code>.</p>
+<p>{t('status_codes')} {t('heater')}</p>
 </details>
 </section>"""
 
 
+def language_links(lang, t):
+    links = [f'<a lang="{choice}" hreflang="{choice}" href="?lang={choice}"'
+             + (' aria-current="page"' if choice == lang else '') + f'>{label}</a>'
+             for choice, label in (("en", "English"), ("de", "Deutsch"))]
+    return f'<nav aria-label="{t("language")}">' + "".join(links) + "</nav>"
+
+
 def main():
-    if os.getenv("REQUEST_METHOD") == "GET" and os.getenv("QUERY_STRING") == "api=health":
-        health = api("/health")
-        if health != {"status": "ok"}:
+    method = os.getenv("REQUEST_METHOD", "GET")
+    try:
+        query = parse_qs(os.getenv("QUERY_STRING", ""), max_num_fields=12)
+    except ValueError:
+        query = {}
+    if method == "GET" and query.get("api") == ["health"]:
+        ok = api("/health") == {"status": "ok"}
+        if not ok:
             print("Status: 503 Service Unavailable")
         print("Cache-Control: no-store")
         print("Content-Type: application/json\n")
-        print(json.dumps({"status": "ok" if health == {"status": "ok"} else "unavailable"}))
+        print(json.dumps({"status": "ok" if ok else "unavailable"}))
         return
+    jar = cookies()
+    lang, explicit = language(query, jar)
+
+    def t(key):
+        english, german = TEXT[key]
+        return german if lang == "de" else english
+
     try:
         current = load(CONFIG)
     except (OSError, ValueError, TypeError):
         current = None
-    status, message = change(current) if os.getenv("REQUEST_METHOD") == "POST" else (200, "")
+    status, message = change(current, jar) if method == "POST" else (200, "")
     print("Cache-Control: no-store")
     print("X-Content-Type-Options: nosniff")
     print("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+    if explicit:
+        secure = "; Secure" if os.getenv("HTTPS", "").lower() == "on" else ""
+        print(f"Set-Cookie: {LANG_COOKIE}={lang}; Path={COOKIE_PATH}; Max-Age=31536000; HttpOnly; SameSite=Lax{secure}")
     if status == 303:
         print("Status: 303 See Other")
-        print("Location: index.cgi?saved=1\n")
+        print(f"Location: index.cgi?lang={lang}&saved=1\n")
         return
     if status != 200:
         print(f"Status: {status} Request failed")
@@ -201,17 +325,16 @@ def main():
     if csrf:
         print(f"Set-Cookie: {COOKIE}={csrf}; Path={COOKIE_PATH}; Secure; HttpOnly; SameSite=Strict")
     print("Content-Type: text/html; charset=utf-8\n")
-    saved = os.getenv("QUERY_STRING") == "saved=1"
-    notice = html.escape(message or ("Einstellungen gespeichert." if saved else ""))
-    settings_html = form(current, csrf)
+    saved = query.get("saved") == ["1"]
+    notice = html.escape(t(message) if message else t("saved") if saved else "")
     host = os.getenv("HTTP_HOST", "").split(":")[0]
-    base_url = "http://LOXBERRY:8074"
-    if host and all(character.isalnum() or character in ".-" for character in host):
-        base_url = f"http://{html.escape(host)}:8074"
-        settings_html = settings_html.replace('id="https-page" href=""',
-                                              f'href="https://{html.escape(host)}{COOKIE_PATH}index.cgi"')
+    if not host or not all(character.isascii() and (character.isalnum() or character in ".-") for character in host):
+        host = ""
+    base_url = f"http://{host or 'LOXBERRY'}:8074"
+    https_url = f"https://{host}{COOKIE_PATH}index.cgi?lang={lang}" if host else f"?lang={lang}"
+    settings_html = form(current, csrf, lang, https_url, t)
     settings_script = '<script src="settings.js" defer></script>' if csrf else ''
-    print(f"""<!doctype html><html lang="de-CH"><meta charset="utf-8">
+    print(f"""<!doctype html><html lang="{LANGS[lang]}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Luxtronik</title>
 {settings_script}
 <style>
@@ -244,15 +367,20 @@ td,th {{text-align:left;padding:.5rem;border-bottom:1px solid var(--border);over
 a {{color:var(--link);text-underline-offset:.16em}}
 code,pre {{background:var(--soft);padding:.2rem .35rem;border-radius:.3rem}} pre {{overflow:auto}}
 @media (max-width:30rem) {{main {{margin:1rem auto}} dl,form {{grid-template-columns:minmax(0,1fr)}} td,th {{padding:.35rem}}}}
+nav {{display:flex;gap:.45rem;margin:0 0 1rem}}
+nav a {{font-size:.85rem;color:#e3e7db;text-decoration:none;line-height:1.3;padding:.26rem .54rem;border:1px solid #737b69;border-radius:.35rem}}
+nav a:hover {{color:white;border-color:var(--lime)}}
+nav a[aria-current="page"] {{color:var(--ink);background:var(--lime);border-color:var(--lime);font-weight:650}}
+nav a:focus-visible {{outline-color:var(--lime-light)}}
 </style><main>
-<header><div><h1>Luxtronik</h1><p>Wärmepumpe und Loxone verbinden</p></div>
-<img src="heat-pump.jpg" alt="Illustration einer Wärmepumpe"></header>
-<section><h2>Warmwasser</h2>
-<p><strong>52 °C</strong> manuell · <strong>54 °C</strong> Legionellen-Vorwärmung</p>{warm_water(api("/status"))}</section>
-<section><h2>API</h2><p><code>GET /health</code> auf Port <code>8074</code> prüft, ob der Dienst erreichbar ist.</p>
-<p><a href="index.cgi?api=health">API-Erreichbarkeit prüfen</a></p></section>
-<section><h2>Einstellungen</h2>{f'<p role="status">{notice}</p>' if notice else ''}{settings_html}</section>
-{help_content(base_url)}
+<header><div>{language_links(lang, t)}<h1>Luxtronik</h1><p>{t('tagline')}</p></div>
+<img src="heat-pump.jpg" alt="{t('illustration')}"></header>
+<section><h2>{t('water')}</h2>
+<p><strong>52 °C</strong> {t('manual')} · <strong>54 °C</strong> {t('preheat')}</p>{warm_water(api("/status"), t)}</section>
+<section><h2>API</h2><p>{t('health_about')}</p>
+<p><a href="index.cgi?api=health">{t('health')}</a></p></section>
+<section><h2>{t('settings')}</h2>{f'<p role="status">{notice}</p>' if notice else ''}{settings_html}</section>
+{help_content(base_url, t)}
 </main></html>""")
 
 

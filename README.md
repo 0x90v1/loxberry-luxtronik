@@ -1,45 +1,45 @@
-# Luxtronik für LoxBerry
+# Luxtronik for LoxBerry
 
-Warmwasser aus Loxone anfordern. Das Plugin überwacht Verdichter, Temperatur und Ladeende. Modbus TCP allein bildet die dafür nötige Reglerfolge nicht vollständig ab. Das Plugin ergänzt sie über das Luxtronik-Webinterface und stellt die temporären Reglereinstellungen wieder zurück.
+Start domestic hot water heating from Loxone. The plugin combines Modbus TCP and the Luxtronik web interface to run the controller sequence, verify compressor operation and restore temporary settings.
 
-| Funktion | Ablauf |
+| Mode | What it does |
 | --- | --- |
-| Manuelles Warmwasser | Mit der Wärmepumpe bis 52 °C laden. |
-| Legionellen-Vorwärmung | Bis 54 °C laden. Loxone kann den separaten Elektroboiler nach bestätigtem Ladeende bis 61 °C freigeben. |
+| Manual hot water | Heats water to 52 °C with the heat pump. |
+| Legionella preheating | Heats water to 54 °C. Once the heat pump completes its cycle, Loxone can enable the separate electric heater to reach 61 °C. |
 
-**Getestet** mit Alpha innotec LWCV 122R3, Luxtronik 2.1, Gerätekennung `LW 12`, Reglerkennung `CMD_9` und Firmware `V3.92.3`. Andere Kombinationen brauchen eine eigene Abnahme. Das getestete Profil nutzt Warmwasser-Automatik, 10 K Hysterese und 54 °C «Extra Warmwasser».
+**Tested hardware** is the Alpha innotec LWCV 122R3 with Luxtronik 2.1, device ID `LW 12`, controller ID `CMD_9` and firmware `V3.92.3`. Validate other combinations before use. The tested profile uses automatic hot water, 10 K hysteresis and a 54 °C Extra profile.
 
 ## Installation
 
-1. Mit Python 3.9 oder neuer `python -B build_plugin.py` ausführen und das erzeugte ZIP in der LoxBerry-Pluginverwaltung installieren. Der Build prüft die Prüfsummen der mitgelieferten Abhängigkeiten.
-2. Regler-IP, Miniserver-IP und Reglerzugänge über SSH einrichten und den Dienst starten.
+1. Run `python -B build_plugin.py` with Python 3.9 or later and install the resulting ZIP in the LoxBerry plugin manager. The build verifies the checksums of the bundled dependencies.
+2. Configure the heat pump address, Miniserver address and controller credentials over SSH. Then start the service.
 
    ```sh
    sudo -u loxberry /usr/bin/python3 /opt/loxberry/bin/plugins/luxwarmwasser/configure.py
    sudo systemctl start loxberry-warmwasser-luxwarmwasser.service
    ```
 
-3. **Luxtronik → Einstellungen** über HTTPS öffnen. Dort können die Reglerzugänge angepasst und mit **Token generieren** ein neuer API-Token erzeugt werden. Erst **Einstellungen speichern** aktiviert ihn. Den Token in Loxone hinterlegen.
+3. Open **Luxtronik** over HTTPS and select English or German in the header. Under **Settings**, you can update the controller credentials and generate or copy the API token. **Save settings** applies changes when the service is idle. Enter the same token in Loxone.
 
-Die Wärmepumpe muss von LoxBerry über Modbus TCP (502) und WebSocket (8214) erreichbar sein. Pro Regler eine Dienstinstanz betreiben. Vor Upgrades bei beendetem Lauf die Verzeichnisse `config/plugins/luxwarmwasser` und `data/plugins/luxwarmwasser` mit ihren Dateirechten geschützt sichern. Der LoxBerry-Installer kann sie ersetzen. Bei einer abweichenden Plugin-ID zuerst die bisherige Instanz deinstallieren und die gesicherten Daten anschliessend in die neue Installation übernehmen.
+LoxBerry needs access to the heat pump via Modbus TCP (502) and WebSocket (8214). Run one instance per controller. Before upgrading, wait for any active run to end and securely back up `config/plugins/luxwarmwasser` and `data/plugins/luxwarmwasser` with their file permissions. The LoxBerry installer can replace them. If the plugin ID changes, uninstall the previous instance before restoring the saved data to the new one.
 
-## Loxone verbinden
+## Connect Loxone
 
-Virtuellen HTTP-Ausgang mit der Basisadresse `http://LOXBERRY:8074` anlegen. Für Ein und Aus jeweils `POST` und den Header `Authorization: Bearer <TOKEN>` verwenden.
+Create a virtual HTTP output with base URL `http://LOXBERRY:8074`. Use `POST` and the header `Authorization: Bearer <TOKEN>` for both On and Off.
 
-| Ausgangsbefehl | Pfad | POST-Inhalt für Ein | POST-Inhalt für Aus |
+| Output command | Path | On body | Off body |
 | --- | --- | --- | --- |
-| Warmwasser | `/loxone/manual` | `{"sequence":"<v.0>"}` | `{"sequence":"0"}` |
-| Legionellen-Vorwärmung | `/loxone/legionella` | `{"sequence":"<v.0>"}` | `{"sequence":"0"}` |
+| Manual hot water | `/loxone/manual` | `{"sequence":"<v.0>"}` | `{"sequence":"0"}` |
+| Legionella preheating | `/loxone/legionella` | `{"sequence":"<v.0>"}` | `{"sequence":"0"}` |
 
-Die Ausgänge analog mit einer neuen, positiven Laufnummer pro Lauf ansteuern. Wiederholungen derselben Nummer starten keine weitere Ladung. `GET /loxone/status` liefert `phase`, `busy`, `manual_done`, `legionella_ready` und `legionella_failed`. In Loxone lassen sich die Werte zum Beispiel mit `"phase":\v` auswerten. Phase `50` bedeutet Erfolg, `90` Fehler. Die Elektrofreigabe verlangt die passende Laufnummer in `legionella_ready` und einen gültigen Boilerfühler ab 54 °C.
+Use analog output commands and a new positive sequence number for each run. Repeating a sequence does not start another run. Read `phase`, `busy`, `manual_done`, `legionella_ready` and `legionella_failed` from `GET /loxone/status` using a virtual HTTP input. For example, match `"phase":\v` in Loxone. Phase `50` means success and `90` means failure. Only enable the electric heater if `legionella_ready` matches the current sequence and the boiler sensor provides a valid reading of at least 54 °C.
 
 ```sh
 curl --fail http://LOXBERRY:8074/health
 ```
 
-Antwort `{"status":"ok"}` bestätigt die Erreichbarkeit des Dienstes. Schreibzugriffe verlangen Token und freigegebene Miniserver-IP oder Loopback. Statusabfragen sind im erreichbaren Netz lesbar. Port 8074 verwendet HTTP und gehört ins vertrauenswürdige LAN. Auf LoxBerry liegen die Zugangsdaten unverschlüsselt in `settings.json`, mit Dateirechten `0600` für das Dienstkonto.
+The response `{"status":"ok"}` confirms the service is reachable. Writes require a valid token and the configured Miniserver IP or loopback. Status endpoints are readable from any allowed network route. Keep port 8074 on a trusted LAN because it uses HTTP. On LoxBerry, the service account stores credentials as plaintext in `settings.json` with mode `0600`.
 
-## Entwicklung
+## Development
 
-Tests mit `python -B -m unittest discover -s core` ausführen. Weitere Hinweise stehen in der Plugin-Oberfläche unter **Beschreibung und Hilfe**.
+Run `python -B -m unittest discover -s core`. The plugin's **About and help** section includes configuration examples and hardware requirements.
