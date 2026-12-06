@@ -11,7 +11,7 @@ Start domestic hot water heating from Loxone. The plugin combines Modbus TCP and
 
 ## Installation
 
-1. Run `python -B build_plugin.py` with Python 3.9 or later and install the resulting ZIP in the LoxBerry plugin manager. The build verifies the checksums of the bundled dependencies.
+1. Download `loxberry-luxtronik-warmwasser-<version>.zip` from [GitHub Releases](https://github.com/0x90v1/loxberry-luxtronik/releases/latest) and upload it in the LoxBerry plugin manager. To build from source, run `python -B build_plugin.py` with Python 3.9 or later. The build verifies the checksums of the bundled dependencies.
 2. Configure the heat pump address, Miniserver address and controller credentials over SSH. Then start the service.
 
    ```sh
@@ -43,3 +43,14 @@ The response `{"status":"ok"}` confirms the service is reachable. Writes require
 ## Development
 
 Run `python -B -m unittest discover -s core`. The plugin's **About and help** section includes configuration examples and hardware requirements.
+
+## Version history
+
+| Version | Changes |
+| --- | --- |
+| 1.2.3 | Added English and German dashboard translations and a saved language preference. |
+| 1.2.2 | Updated the dashboard, heat pump illustration and icons with a lime and charcoal palette. |
+| 1.2.1 | Added API token generation, Loxone examples and hardware compatibility help. |
+| 1.2.0 | Introduced the Luxtronik dashboard with a hot water module, HTTPS settings and `GET /health`. |
+| 1.1.1 | Added a five-minute window for the controller to finish heating after Extra switches off. |
+| 1.1.0 | Added 52 °C manual hot water and 54 °C Legionella preheating with confirmed handover to Loxone. |
