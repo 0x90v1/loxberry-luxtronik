@@ -9,6 +9,27 @@ Start domestic hot water heating from Loxone. The plugin combines Modbus TCP and
 
 **Tested hardware** is the Alpha innotec LWCV 122R3 with Luxtronik 2.1, device ID `LW 12`, controller ID `CMD_9` and firmware `V3.92.3`. Validate other combinations before use. The tested profile uses automatic hot water, 10 K hysteresis and a 54 °C Extra profile.
 
+## Heating request flow
+
+```mermaid
+flowchart TD
+    A["Loxone requests manual 52 °C or legionella preheat 54 °C"]
+    A --> B["LoxBerry checks the API token and source IP"]
+    B --> C["Read heat pump temperature and operating state via Modbus"]
+    C --> D{"Target already reached?"}
+    D -->|No| E["WebSocket login and temporary Installer access"]
+    E --> F["Set 2 K hysteresis and Party mode, then enable Extra via Modbus"]
+    F --> G{"Compressor confirmed in hot-water mode?"}
+    G -->|No or fault| X["Report failure and clean up changes made by the plugin"]
+    G -->|Yes| H["Restore 10 K, Automatic mode and User access"]
+    H --> I["At target, switch off Extra and confirm hot-water operation ended"]
+    D -->|Yes| J{"Requested mode"}
+    I --> J
+    J -->|Manual 52 °C| K["Report completion to Loxone"]
+    J -->|Legionella 54 °C| L["Loxone checks the matching run number and a valid boiler reading of at least 54 °C"]
+    L --> M["Loxone enables the separate electric heater and cuts it off at 61 °C"]
+```
+
 ## Installation
 
 1. Download `loxberry-luxtronik-warmwasser-<version>.zip` from [GitHub Releases](https://github.com/0x90v1/loxberry-luxtronik/releases/latest) and upload it in the LoxBerry plugin manager. To build from source, run `python -B build_plugin.py` with Python 3.9 or later. The build verifies the checksums of the bundled dependencies.
