@@ -61,6 +61,12 @@ curl --fail http://LOXBERRY:8074/health
 
 The response `{"status":"ok"}` confirms the service is reachable. Writes require a valid token and the configured Miniserver IP or loopback. Status endpoints are readable from any allowed network route. Keep port 8074 on a trusted LAN because it uses HTTP. On LoxBerry, the service account stores credentials as plaintext in `settings.json` with mode `0600`.
 
+## Recovery and handover
+
+Use a ten-second status poll. The service rechecks the controller during the first 45 seconds after a successful preheat. A valid sample must be at most 15 seconds old. A lost or invalid reading revokes the pending handover. Loxone must independently check its boiler temperature and the current sequence. A failed preheat blocks further preheat starts for five hours, including across service restarts. An unavailable controller page can trigger at most two additional read-only checks at ten-second intervals. A role, temperature setting, firmware or display mismatch stops the request. The dashboard identifies the failed check. Return the controller to its normal idle view and verify the expected baseline before the next scheduled attempt.
+
+The additional numeric fields on the Loxone status endpoint are "manual_failed" (failed manual sequence, otherwise zero) and "retry_after" (remaining preheat cooldown in seconds). The controller must also latch the failure for the current charging window. Do not reset the sequence counter after a restart.
+
 ## Development
 
 Run `python -B -m unittest discover -s core`. The plugin's **About and help** section includes configuration examples and hardware requirements.
@@ -69,6 +75,7 @@ Run `python -B -m unittest discover -s core`. The plugin's **About and help** se
 
 | Version | Changes |
 | --- | --- |
+| 1.3.0 | Added bounded baseline diagnostics, persisted preheat cooldown, fresh handover checks and manual failure feedback. |
 | 1.2.3 | Added English and German dashboard translations and a saved language preference. |
 | 1.2.2 | Updated the dashboard, heat pump illustration and icons with a lime and charcoal palette. |
 | 1.2.1 | Added API token generation, Loxone examples and hardware compatibility help. |

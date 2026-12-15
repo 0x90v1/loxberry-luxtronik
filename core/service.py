@@ -23,6 +23,10 @@ COMPRESSORS = 0b00011
 AUXILIARY_HEATERS = 0b11100
 EXTRA_CLEANUP_SECONDS = 180
 DHW_RUN_ON_SECONDS = 300
+HANDOVER_SECONDS = 45
+MAX_SAMPLE_AGE = 15
+LEGIONELLA_RETRY_DELAY = 5 * 3600
+BASELINE_RETRY_SECONDS = 10
 ACTIVE = {"queued", "preparing", "confirming", "heating", "ending"}
 MODES = {"legionella", "manual"}
 STATUS_CODES = {"idle": 0, "queued": 10, "preparing": 15, "confirming": 20, "heating": 30,
@@ -161,15 +165,24 @@ class Coordinator:
         sampled = result.get("sampled_at")
         result["sample_age_seconds"] = round(max(0, self.now() - sampled), 1) if sampled else None
         result["hot_water_c"] = result["sample"]["actual"] / 10 if sampled else None
+        now = self.now()
+        result["retry_after_seconds"] = max(0, int(self.state.get("retry_after", 0) - now))
         result["handover_ready"] = (result.get("mode") == "legionella" and result["phase"] == "ready"
                                     and result["sample_age_seconds"] is not None
-                                    and result["sample_age_seconds"] <= 15)
+                                    and 0 <= now - sampled <= MAX_SAMPLE_AGE
+                                    and 0 <= now - result.get("finished_at", 0) <= HANDOVER_SECONDS
+                                    and not result.get("communication_error")
+                                    and not result.get("handover_invalid")
+                                    and result.get("hot_water_c", 0) >= TARGET / 10)
         return result
 
     def loxone_status(self):
         result = self.status()
         return {
             "phase": result["status_code"],
+            "retry_after": result["retry_after_seconds"],
+            "manual_failed": result.get("sequence", 0)
+                if result.get("mode") == "manual" and result["phase"] == "failed" else 0,
             "busy": int(result["phase"] in ACTIVE or bool(result.get("installer_cleanup_error"))
                         or bool(result.get("extra_cleanup_pending"))
                         or result.get("reason") == "extra_stop_unverified"),
@@ -200,6 +213,8 @@ class Coordinator:
             if request_id in self.state["seen"] or not self.can_reconfigure():
                 return 409
             now = self.now()
+            if mode == "legionella" and now < self.state.get("retry_after", 0):
+                return 409
             self.run = {"phase": "queued", "request_id": request_id, "mode": mode, "requested_at": now,
                         "target_raw": TARGETS[mode],
                         "start_deadline": now + self.start_timeout, "reason": "waiting_for_baseline",
@@ -228,7 +243,10 @@ class Coordinator:
         return 200
 
     def finish(self, phase, reason):
-        self.run.update(phase=phase, reason=reason, finished_at=self.now())
+        now = self.now()
+        self.run.update(phase=phase, reason=reason, finished_at=now)
+        if self.run.get("mode") == "legionella" and phase == "failed":
+            self.state["retry_after"] = now + LEGIONELLA_RETRY_DELAY
 
     def end(self, phase, reason):
         self.run.update(phase="ending", reason=reason, end_result=phase,
@@ -242,6 +260,9 @@ class Coordinator:
                 if self.run.get("extra_cleanup_pending") or self.run.get("reason") == "extra_stop_unverified":
                     self.verify_extra_has_ended()
                 return
+            if self.run["phase"] == "ready" and self.run.get("mode") == "legionella":
+                self.refresh_handover()
+                return
             if self.run["phase"] not in ACTIVE:
                 return
             try:
@@ -252,6 +273,30 @@ class Coordinator:
                 self.run.update(sample=asdict(sample), sampled_at=self.now())
                 self.evaluate(sample)
             self.save()
+
+    def refresh_handover(self):
+        # Never revive an expired or invalid handover, including after a restart.
+        now = self.now()
+        elapsed = now - self.run.get("finished_at", 0)
+        if self.run.get("handover_invalid") or elapsed > HANDOVER_SECONDS:
+            return
+        age = now - self.run.get("sampled_at", 0)
+        if elapsed < 0 or age < 0 or age > MAX_SAMPLE_AGE:
+            self.run.update(handover_invalid=True, reason="handover_sample_stale")
+        else:
+            try:
+                sample = self.plant.sample()
+            except OSError:
+                self.run.update(communication_error=True, handover_invalid=True,
+                                reason="handover_read_failed")
+            else:
+                self.run.update(sample=asdict(sample), sampled_at=self.now())
+                if (sample.fault or sample.extra or sample.extra_remaining_min or sample.auxiliary
+                        or sample.mode == 1 or sample.actual < self.target):
+                    self.run.update(handover_invalid=True, reason="handover_conditions_lost")
+        if self.run.get("handover_invalid"):
+            self.finish("failed", self.run["reason"])
+        self.save()
 
     def verify_extra_has_ended(self):
         now = self.now()
@@ -324,10 +369,22 @@ class Coordinator:
         elif sample.extra_target != TARGET:
             self.finish("failed", "controller_extra_preset_mismatch")
         else:
+            if self.now() < self.run.get("next_baseline_read", 0):
+                return
             try:
                 original = self.installer.baseline()
-            except OSError:
-                self.finish("failed", "installer_baseline_unavailable")
+            except OSError as exc:
+                reason = getattr(exc, "reason", "installer_baseline_unavailable")
+                attempts = self.run.get("baseline_attempts", 0) + 1
+                self.run.update(baseline_attempts=attempts, reason=reason)
+                if (getattr(exc, "transient", False) and attempts < 3
+                        and self.now() + BASELINE_RETRY_SECONDS < self.run["start_deadline"]):
+                    self.run["next_baseline_read"] = self.now() + BASELINE_RETRY_SECONDS
+                else:
+                    self.finish("failed", reason)
+                return
+            if self.now() >= self.run["start_deadline"] or self.now() - self.run["sampled_at"] > MAX_SAMPLE_AGE:
+                self.finish("failed", "baseline_read_timeout")
                 return
             self.run.update(phase="preparing", reason="preparing_installer_settings",
                             installer_baseline=original,

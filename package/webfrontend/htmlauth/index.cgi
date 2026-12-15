@@ -64,6 +64,8 @@ TEXT = {
     "compressor": ("Compressor confirmed for hot water", "Verdichter für Warmwasser bestätigt"),
     "yes": ("Yes", "Ja"),
     "no": ("No", "Nein"),
+    "diagnosis": ("Last baseline check", "Letzte Prüfung des Ausgangszustands"),
+    "retry": ("Preheat retry delay (seconds)", "Wartezeit vor neuer Vorwärmung (Sekunden)"),
     "handover": ("Electric heater handover", "Elektroboiler-Freigabe"),
     "active": ("Active", "Aktiv"),
     "inactive": ("Inactive", "Inaktiv"),
@@ -215,6 +217,10 @@ def warm_water(data, t):
               (t("temperature"), measurement),
               (t("compressor"), t("yes" if data.get("compressor_confirmed") else "no")),
               (t("handover"), t("active" if data.get("handover_ready") else "inactive"))]
+    if data.get("retry_after_seconds"):
+        values.append((t("retry"), str(data["retry_after_seconds"])))
+    if phase == "queued" and data.get("baseline_attempts"):
+        values.append((t("diagnosis"), str(data.get("reason", ""))[:70]))
     if phase == "failed":
         values.append((t("error"), str(data.get("reason", ""))[:100]))
     return "<dl>" + "".join(f"<div><dt>{label}</dt><dd>{html.escape(value)}</dd></div>" for label, value in values) + "</dl>"
@@ -271,6 +277,7 @@ def help_content(base_url, t):
 <p>{t('virtual_input').format(url=base_url)}
 <code>"phase":&#92;v</code>, <code>"busy":&#92;v</code>, <code>"manual_done":&#92;v</code>,
 <code>"legionella_ready":&#92;v</code>, <code>"legionella_failed":&#92;v</code>.</p>
+<code>"manual_failed":&#92;v</code>, <code>"retry_after":&#92;v</code>
 <p>{t('status_codes')} {t('heater')}</p>
 </details>
 </section>"""
