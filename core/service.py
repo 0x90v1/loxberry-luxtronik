@@ -632,7 +632,7 @@ def main(settings_loader=None):
         if not re.fullmatch(r"[0-9]{6}", password) or not re.fullmatch(r"[0-9]{4}", code):
             parser.error("Invalid Luxtronik credential file format")
     coordinator = Coordinator(plant, args.state_file, args.start_timeout, args.run_timeout,
-                              installer=Installer(args.lux_host, password, code))
+                              installer=Installer(plant.host, password, code))
     stop = threading.Event()
     worker_failed = threading.Event()
 

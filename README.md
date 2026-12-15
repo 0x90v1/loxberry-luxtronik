@@ -42,6 +42,8 @@ flowchart TD
 
 3. Open **Luxtronik** over HTTPS and select English or German in the header. Under **Settings**, you can update the controller credentials and generate or copy the API token. **Save settings** applies changes when the service is idle. Enter the same token in Loxone.
 
+Version 1.3.1 uses the saved controller address for both Modbus and WebSocket immediately after startup. After an upgrade, verify the address in Settings and keep the existing state file. The upgrade preserves the preheat cooldown when that file is retained.
+
 LoxBerry needs access to the heat pump via Modbus TCP (502) and WebSocket (8214). Run one instance per controller. Before upgrading, wait for any active run to end and securely back up `config/plugins/luxwarmwasser` and `data/plugins/luxwarmwasser` with their file permissions. The LoxBerry installer can replace them. If the plugin ID changes, uninstall the previous instance before restoring the saved data to the new one.
 
 ## Connect Loxone
@@ -75,6 +77,7 @@ Run `python -B -m unittest discover -s core`. The plugin's **About and help** se
 
 | Version | Changes |
 | --- | --- |
+| 1.3.1 | Fixed the controller address used for WebSocket checks at service startup. Added regression tests for initial configuration and environment overrides. |
 | 1.3.0 | Added bounded baseline diagnostics, persisted preheat cooldown, fresh handover checks and manual failure feedback. |
 | 1.2.3 | Added English and German dashboard translations and a saved language preference. |
 | 1.2.2 | Updated the dashboard, heat pump illustration and icons with a lime and charcoal palette. |
