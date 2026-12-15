@@ -104,13 +104,22 @@ def role(nav):
     return next((p[-1] for _, p in items(nav) if p and p[-1] in {NORMAL, INSTALLER}), None)
 
 
+class BaselineError(OSError):
+    """Safe, stable diagnostics. Never return controller messages to clients."""
+
+    def __init__(self, reason, transient=False):
+        self.reason = reason
+        self.transient = transient
+        super().__init__(reason)
+
+
 class WebSession:
     def __init__(self, connection, password):
         self.connection = connection
         self.connection.send("LOGIN;" + password)
         self.nav = self.receive()
         if self.nav.get("type") != "Navigation" or not role(self.nav):
-            raise OSError("Expected authenticated Luxtronik navigation")
+            raise BaselineError("navigation_unverified")
 
     def receive(self):
         return json.loads(self.connection.recv())
@@ -254,18 +263,36 @@ class Installer:
                 connection.close()
 
     def baseline(self):
-        with self.session() as session:
-            if role(session.nav) != NORMAL:
-                raise OSError("A Luxtronik installer session is already active")
-            status = session.page(("Informationen", "Anlagenstatus"))
-            version = next((f.get("value") for f, p in items(status) if p and p[-1] == "Softwarestand"), "")
-            if version != FIRMWARE:
-                raise OSError("Luxtronik firmware differs from the tested interface")
-            hyst = session.hysteresis().get("value", "")
-            mode = int(session.hot_water_mode()["raw"])
-            if hyst != "10.0 K" or mode != AUTOMATIC:
-                raise OSError("Luxtronik baseline differs from the tested heating settings")
-            Display(session).verify("standard")
+        stage = "connection"
+        try:
+            with self.session() as session:
+                if role(session.nav) != NORMAL:
+                    raise BaselineError("installer_session_active")
+                stage = "firmware"
+                status = session.page(("Informationen", "Anlagenstatus"))
+                version = next((f.get("value") for f, path in items(status)
+                                if path and path[-1] == "Softwarestand"), "")
+                if version != FIRMWARE:
+                    raise BaselineError("firmware_unverified")
+                stage = "hysteresis"
+                field = session.hysteresis()
+                shown = str(field.get("value", "")).strip()
+                if not re.fullmatch(r"10(?:[.,]0+)?\s*K", shown):
+                    raise BaselineError("hysteresis_mismatch")
+                if "raw" in field and (str(field["raw"]) != "100" or field.get("div", 10) != 10):
+                    raise BaselineError("hysteresis_mismatch")
+                stage = "mode"
+                mode = int(session.hot_water_mode()["raw"])
+                if mode != AUTOMATIC:
+                    raise BaselineError("automatic_mode_required")
+                stage = "display"
+                Display(session).verify("standard")
+        except BaselineError:
+            raise
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            if "not at standard" in str(exc):
+                raise BaselineError("display_not_home") from None
+            raise BaselineError("baseline_" + stage + "_unavailable", transient=True) from None
         return {"hysteresis": 100, "mode": mode}
 
     def prepare(self, original, record_intent):
