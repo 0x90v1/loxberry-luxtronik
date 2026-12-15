@@ -1,4 +1,4 @@
-"""Build the private LoxBerry archive from the shared warm-water service."""
+"""Build the public LoxBerry archive from the shared warm-water service."""
 
 import configparser
 import hashlib
@@ -14,6 +14,9 @@ CORE = HERE / "core"
 PLUGIN_FILES = (
     "plugin.cfg",
     "preinstall.sh",
+    "preroot.sh",
+    "preupgrade.sh",
+    "postupgrade.sh",
     "postinstall.sh",
     "postroot.sh",
     "uninstall/uninstall.sh",
@@ -73,6 +76,8 @@ def build():
     temp = output.with_suffix(".zip.tmp")
     try:
         with zipfile.ZipFile(temp, "w") as z:
+            for name in ("LICENSE", "THIRD_PARTY.md"):
+                add(z, "bin/" + name, (HERE / name).read_text(encoding="utf-8").encode("utf-8"))
             for name in PLUGIN_FILES:
                 add(z, name, (package / name).read_text(encoding="utf-8").encode("utf-8"))
             for image in sorted((package / "icons").glob("icon_*.png")):

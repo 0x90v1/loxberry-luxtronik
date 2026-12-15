@@ -1,0 +1,92 @@
+name: Test and package
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable version tag matching package/plugin.cfg
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Offline tests
+        run: |
+          python -B -c 'import build_plugin as b, sys, pathlib; v = "1.9.0" if sys.version_info[:2] == (3, 9) else "1.9.2"; name, data = b.wheel(v, b.WHEEL_SHA256[v]); pathlib.Path(name).write_bytes(data)'
+          export PYTHONPATH="$(echo "$PWD"/websocket_client-*.whl)"
+          python -B -m unittest discover -s core
+          for hook in package/*.sh package/uninstall/*.sh; do sh -n "$hook"; done
+  package:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Check examples and package
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python examples/generate.py
+          git diff --exit-code -- examples/
+          python -B release_assets.py ${TAG:+"$TAG"}
+          (cd dist && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: dist
+      - name: Publish the tested main commit and verify downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "$TAG" dist/* --draft --target "$GITHUB_SHA" --title "Luxtronik ${TAG#v}" --generate-notes
+          id=$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
+          test -n "$id"
+          mkdir checked
+          for asset in dist/*; do
+            name=$(basename "$asset")
+            key=$(gh api "repos/$GH_REPO/releases/$id/assets" --jq ".[] | select(.name == \"$name\") | .id")
+            gh api "repos/$GH_REPO/releases/assets/$key" -H "Accept: application/octet-stream" > "checked/$name"
+          done
+          diff -qr dist checked
+          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -f make_latest=true --silent
+          gh release download "$TAG" --dir published
+          diff -qr dist published

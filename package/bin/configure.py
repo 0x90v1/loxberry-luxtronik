@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -26,6 +27,10 @@ def check_idle(path):
         phase = run["phase"]
     except (OSError, ValueError, KeyError, TypeError):
         raise SystemExit("Stored run state could not be checked") from None
+    if phase == "ready" and run.get("mode") == "legionella":
+        finished = run.get("finished_at")
+        if not isinstance(finished, (int, float)) or time.time() - finished <= 300:
+            raise SystemExit("Wait for the electric heater handover window to end")
     if (phase in ACTIVE or phase not in {"idle", "ready", "failed"}
             or run.get("installer_cleanup_error") or run.get("extra_cleanup_pending")
             or run.get("reason") == "extra_stop_unverified"):

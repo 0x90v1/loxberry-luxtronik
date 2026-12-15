@@ -1,0 +1,5 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<VirtualOut Title="Luxtronik" Address="http://loxberry.invalid:8074" CloseAfterSend="true">
+  <VirtualOutCmd Title="Luxtronik manual" Analog="true" CmdOn="/loxone/manual" CmdOff="/loxone/manual" CmdOnMethod="1" CmdOffMethod="1" CmdOnHTTP="Authorization: Bearer &lt;TOKEN&gt;" CmdOffHTTP="Authorization: Bearer &lt;TOKEN&gt;" CmdOnPost="{&quot;sequence&quot;:&quot;&lt;v.0&gt;&quot;}" CmdOffPost="{&quot;sequence&quot;:&quot;0&quot;}" SourceValHigh="10000000" DestValHigh="10000000" Tx="false" />
+  <VirtualOutCmd Title="Luxtronik legionella" Analog="true" CmdOn="/loxone/legionella" CmdOff="/loxone/legionella" CmdOnMethod="1" CmdOffMethod="1" CmdOnHTTP="Authorization: Bearer &lt;TOKEN&gt;" CmdOffHTTP="Authorization: Bearer &lt;TOKEN&gt;" CmdOnPost="{&quot;sequence&quot;:&quot;&lt;v.0&gt;&quot;}" CmdOffPost="{&quot;sequence&quot;:&quot;0&quot;}" SourceValHigh="10000000" DestValHigh="10000000" Tx="false" />
+</VirtualOut>
