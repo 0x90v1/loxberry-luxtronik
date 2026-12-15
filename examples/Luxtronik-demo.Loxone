@@ -1,0 +1,61 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<ControlList Version="283" LxAV="88">
+  <C Type="Document" V="17031112" U="9307edbe-6567-53e8-96e86c0ac9b12b36" Title="Luxtronik offline demo" ConfigVersion="17031112">
+    <C Type="LoxLIVE" V="179" U="3d32e4da-3b99-56e8-b97bad1ab5a8a20b" Title="Offline" />
+    <C Type="Program" V="179" U="16efba43-10ab-5341-94a1db632d67a6a9" Title="Luxtronik" Ref="3d32e4da-3b99-56e8-b97bad1ab5a8a20b">
+      <C Type="Page" V="179" U="3b0d44eb-c6b2-5987-9ce12037d92fc6b5" Title="54 C handover">
+        <IoData />
+        <C Type="Text" V="179" U="81e74c04-2e79-5eca-aa9239436d0fb500" Title="Read first" Px="1728" Py="960" Px2="17088" Py2="2016" Text="OFFLINE DEMO   |   Simulate the handover only. No physical outputs.&#10;Change the example values in the four formulas on the left and simulate again." />
+        <C Type="Formula" V="179" U="88eaabdd-7743-5b25-9ba64c2578b60f9c" Title="Requested sequence" Px="2304" Py="2688" Px2="4992" Py2="3960" Nio="6" Formula="42" Valid="true">
+          <Co K="Input1" U="32650f7c-40fb-52e8-be0a1913ac996f12" />
+          <Co K="Input2" U="f892c640-7ba0-54b8-b481daff9666969f" />
+          <Co K="Input3" U="b4a0c429-5d3c-579b-a744a36db789bea7" />
+          <Co K="Input4" U="9acb7027-659e-5def-84d5e1fd12fcfaf9" />
+          <Co K="AQ" U="872f6b11-20cd-5405-8d9a5042a204893e" />
+          <Co K="TQ" U="a457e89e-28f0-5873-8566990edcb94c11" />
+        </C>
+        <C Type="Formula" V="179" U="f983168a-8a51-5a4f-af5dbfca81925f6f" Title="legionella_ready" Px="2304" Py="4320" Px2="4992" Py2="5592" Nio="6" Formula="42" Valid="true">
+          <Co K="Input1" U="c4e72c13-1e08-5e6a-b90198c757098b0c" />
+          <Co K="Input2" U="caec481e-7eae-5c61-84f70bbd78d9b79e" />
+          <Co K="Input3" U="aa8b66fa-7250-5343-a64159657c7e2331" />
+          <Co K="Input4" U="f41cac45-bdcb-5a53-b9d5790df9db97af" />
+          <Co K="AQ" U="b941c3d5-dd2d-5b30-82612f8f3ab16682" />
+          <Co K="TQ" U="763526a8-186c-57fd-93e9a83c3fcf5a29" />
+        </C>
+        <C Type="Formula" V="179" U="8f591e75-0431-52e2-bd7fa369bdb587ed" Title="Valid boiler temperature" Px="2304" Py="5952" Px2="4992" Py2="7224" Nio="6" Formula="54.1" Valid="true">
+          <Co K="Input1" U="725d30bf-2e4a-50cc-b2f880964ec09748" />
+          <Co K="Input2" U="1814c018-a37d-5be9-94df50fcd1cfcc75" />
+          <Co K="Input3" U="53321f2f-9fd0-50bf-a1ccbcc399a02503" />
+          <Co K="Input4" U="2dc1c4c7-278c-5aee-b3115f0309d878f0" />
+          <Co K="AQ" U="cb778d19-d695-5c79-963b3b5506232bf8" />
+          <Co K="TQ" U="b4e44f0f-a76b-5287-b2c52819f0e87324" />
+        </C>
+        <C Type="Formula" V="179" U="589d446c-66fd-5e11-bca40b8c76ea41b4" Title="Sensor or response error" Px="2304" Py="7584" Px2="4992" Py2="8856" Nio="6" Formula="0" Valid="true">
+          <Co K="Input1" U="68a7a3a2-4791-5228-9ada788020958a85" />
+          <Co K="Input2" U="eb907f2a-f25c-547d-916839c5154cec19" />
+          <Co K="Input3" U="bf45c622-6e79-5dc3-bc999c5f63774829" />
+          <Co K="Input4" U="bae70584-831f-50f5-be672f41bfb4a2b5" />
+          <Co K="AQ" U="5acaef11-3137-50bb-b3a05ac34ac87e94" />
+          <Co K="TQ" U="c1bac9bf-cd8b-5b7a-b7a936070f5a3d27" />
+        </C>
+        <C Type="Formula" V="179" U="660ddbe2-c944-5cb9-bfa200fe2a03af1a" Title="Permit only" Px="9408" Py="4608" Px2="12096" Py2="5880" Nio="6" Formula="IF(I1&gt;0;IF(I1==I2;IF(I3&gt;=54;IF(I3&lt;61;IF(I4==0;1;0);0);0);0);0)" Valid="true">
+          <Co K="Input1" U="0f8e1c62-35f4-5eab-95f955c8348ea258" Nc="1">
+            <In Input="872f6b11-20cd-5405-8d9a5042a204893e" />
+          </Co>
+          <Co K="Input2" U="1f737d2e-f5e9-52dd-9820d2b8ffc9a20a" Nc="1">
+            <In Input="b941c3d5-dd2d-5b30-82612f8f3ab16682" />
+          </Co>
+          <Co K="Input3" U="381c326f-dead-5b0c-9db39693607b1804" Nc="1">
+            <In Input="cb778d19-d695-5c79-963b3b5506232bf8" />
+          </Co>
+          <Co K="Input4" U="99c19a93-b9d5-5e12-8c6b50cc47cb1d5b" Nc="1">
+            <In Input="5acaef11-3137-50bb-b3a05ac34ac87e94" />
+          </Co>
+          <Co K="AQ" U="b97eea28-4fab-5ab9-a279959effdb8f72" />
+          <Co K="TQ" U="e5764d2a-99cd-55af-8486f8e187ec48f4" />
+        </C>
+        <C Type="Text" V="179" U="88cc63c7-5826-584e-94a35725d240c2bb" Title="Expected values" Px="8832" Py="6720" Px2="17568" Py2="8640" Text="Expected result   1&#10;At 53.9 or 61 degrees   0&#10;Different sequence or sensor error   0&#10;This example does not latch a permit or control a heater." />
+      </C>
+    </C>
+  </C>
+</ControlList>

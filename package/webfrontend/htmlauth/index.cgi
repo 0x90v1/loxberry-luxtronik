@@ -66,6 +66,8 @@ TEXT = {
     "no": ("No", "Nein"),
     "diagnosis": ("Last baseline check", "Letzte Prüfung des Ausgangszustands"),
     "retry": ("Preheat retry delay (seconds)", "Wartezeit vor neuer Vorwärmung (Sekunden)"),
+    "release_window": ("Poll every 10 seconds. A matching preheat release lasts up to five minutes while fresh controller checks pass. Verify the boiler sensor independently.",
+                       "Alle 10 Sekunden abfragen. Die Freigabe für den passenden Auftrag gilt bei laufend bestätigten Reglerwerten höchstens fünf Minuten. Den Boilerfühler separat prüfen."),
     "handover": ("Electric heater handover", "Elektroboiler-Freigabe"),
     "active": ("Active", "Aktiv"),
     "inactive": ("Inactive", "Inaktiv"),
@@ -259,6 +261,8 @@ def help_content(base_url, t):
     placeholder = '<code>{"sequence":"&lt;v.0&gt;"}</code>'
     return f"""<section id="hilfe"><h2>{t('help')}</h2>
 <p>{t('purpose')}</p>
+<p>Luxtronik · 0x90v1 - Andreas K. · <a href="https://github.com/0x90v1/loxberry-luxtronik" rel="noreferrer">GitHub</a> · MIT</p>
+<p>{t('release_window')}</p>
 <details>
 <summary>{t('models')}</summary>
 <p>{t('compatibility')}</p>

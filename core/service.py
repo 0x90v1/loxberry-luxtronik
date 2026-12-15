@@ -23,7 +23,7 @@ COMPRESSORS = 0b00011
 AUXILIARY_HEATERS = 0b11100
 EXTRA_CLEANUP_SECONDS = 180
 DHW_RUN_ON_SECONDS = 300
-HANDOVER_SECONDS = 45
+HANDOVER_SECONDS = 300
 MAX_SAMPLE_AGE = 15
 LEGIONELLA_RETRY_DELAY = 5 * 3600
 BASELINE_RETRY_SECONDS = 10
@@ -142,6 +142,8 @@ class Coordinator:
         self.state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {
             "run": {"phase": "idle"}, "seen": []}
         self.run = self.state["run"]
+        # A persisted success is history, never a new heater permit on startup.
+        self.handover_open = False
         self.published = self.run.copy()
 
     @property
@@ -168,6 +170,7 @@ class Coordinator:
         now = self.now()
         result["retry_after_seconds"] = max(0, int(self.state.get("retry_after", 0) - now))
         result["handover_ready"] = (result.get("mode") == "legionella" and result["phase"] == "ready"
+                                    and self.handover_open
                                     and result["sample_age_seconds"] is not None
                                     and 0 <= now - sampled <= MAX_SAMPLE_AGE
                                     and 0 <= now - result.get("finished_at", 0) <= HANDOVER_SECONDS
@@ -245,6 +248,7 @@ class Coordinator:
     def finish(self, phase, reason):
         now = self.now()
         self.run.update(phase=phase, reason=reason, finished_at=now)
+        self.handover_open = phase == "ready" and self.run.get("mode") == "legionella"
         if self.run.get("mode") == "legionella" and phase == "failed":
             self.state["retry_after"] = now + LEGIONELLA_RETRY_DELAY
 
@@ -279,9 +283,10 @@ class Coordinator:
         now = self.now()
         elapsed = now - self.run.get("finished_at", 0)
         if self.run.get("handover_invalid") or elapsed > HANDOVER_SECONDS:
+            self.handover_open = False
             return
         age = now - self.run.get("sampled_at", 0)
-        if elapsed < 0 or age < 0 or age > MAX_SAMPLE_AGE:
+        if not self.handover_open or elapsed < 0 or age < 0 or age > MAX_SAMPLE_AGE:
             self.run.update(handover_invalid=True, reason="handover_sample_stale")
         else:
             try:
@@ -292,7 +297,8 @@ class Coordinator:
             else:
                 self.run.update(sample=asdict(sample), sampled_at=self.now())
                 if (sample.fault or sample.extra or sample.extra_remaining_min or sample.auxiliary
-                        or sample.mode == 1 or sample.actual < self.target):
+                        or sample.mode == 1 or sample.actual < self.target
+                        or self.now() - now > MAX_SAMPLE_AGE):
                     self.run.update(handover_invalid=True, reason="handover_conditions_lost")
         if self.run.get("handover_invalid"):
             self.finish("failed", self.run["reason"])

@@ -1,0 +1,10 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<VirtualHttpIn Title="Luxtronik status" Address="http://loxberry.invalid:8074/loxone/status" Poll="10" Timeout="1000" Allowedtimeouts="2">
+  <VirtualHttpInCmd Title="Luxtronik phase" Check="&quot;phase&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+  <VirtualHttpInCmd Title="Luxtronik busy" Check="&quot;busy&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+  <VirtualHttpInCmd Title="Luxtronik manual_done" Check="&quot;manual_done&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+  <VirtualHttpInCmd Title="Luxtronik manual_failed" Check="&quot;manual_failed&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+  <VirtualHttpInCmd Title="Luxtronik legionella_ready" Check="&quot;legionella_ready&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+  <VirtualHttpInCmd Title="Luxtronik legionella_failed" Check="&quot;legionella_failed&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+  <VirtualHttpInCmd Title="Luxtronik retry_after" Check="&quot;retry_after&quot;:\v" Analog="true" Signed="false" SourceValHigh="10000000" DestValHigh="10000000" MinVal="0" MaxVal="10000000" />
+</VirtualHttpIn>

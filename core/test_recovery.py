@@ -23,14 +23,42 @@ class RecoveryTests(unittest.TestCase):
         self.coordinator.tick()
         self.finish_charge()
 
-    def test_one_missed_poll_and_bounded_lifetime(self):
+    def test_delayed_sensor_and_poll_alignment(self):
         self.ready()
-        for second in range(5, 51, 5):
+        for elapsed in range(5, 306, 5):
             self.clock += 5
             self.coordinator.tick()
-            expected = 25 if second <= 45 else 0
-            self.assertEqual(self.coordinator.loxone_status()["legionella_ready"], expected)
+            result = self.coordinator.loxone_status()
+            if elapsed in (60, 70, 120, 300):
+                self.assertEqual(result["legionella_ready"], 25)
+            if elapsed == 305:
+                self.assertEqual(result["legionella_ready"], 0)
         self.assertEqual(self.plant.writes, [True, False])
+
+    def test_restart_does_not_republish_a_finished_release(self):
+        self.ready()
+        self.clock += 2
+        self.coordinator = self.make_coordinator()
+        self.assertFalse(self.coordinator.status()["handover_ready"])
+        self.coordinator.tick()
+        self.assertEqual(self.coordinator.loxone_status()["legionella_ready"], 0)
+
+    def test_late_fault_revokes_release_until_new_run(self):
+        self.ready()
+        for _ in range(12):
+            self.clock += 10
+            self.coordinator.tick()
+        self.assertTrue(self.coordinator.status()["handover_ready"])
+        self.plant.reading = replace(self.plant.reading, mode=1)
+        self.coordinator.tick()
+        self.assertEqual(self.coordinator.loxone_status()["legionella_failed"], 25)
+        self.assertFalse(self.coordinator.status()["handover_ready"])
+
+    def test_handover_duration_cannot_extend_controller_run(self):
+        self.coordinator.run_timeout = 10800
+        self.assertEqual(self.coordinator.set_loxone_request("legionella", 42), 202)
+        self.coordinator.tick()
+        self.assertEqual(self.coordinator.run["run_deadline"] - self.clock, 7200)
 
     def test_new_fault_revokes_handover(self):
         self.ready()

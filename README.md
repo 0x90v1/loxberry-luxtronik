@@ -1,5 +1,9 @@
 # Luxtronik for LoxBerry
 
+[Download the installer](https://github.com/0x90v1/loxberry-luxtronik/releases/latest) · [Deutsche Anleitung](docs/DE.md) · [Loxone examples](examples/README.md) · [Support](https://github.com/0x90v1/loxberry-luxtronik/issues)
+
+**0x90v1 - Andreas K.** · [MIT](LICENSE) · [Third-party software](THIRD_PARTY.md)
+
 Start domestic hot water heating from Loxone. The plugin combines Modbus TCP and the Luxtronik web interface to run the controller sequence, verify compressor operation and restore temporary settings.
 
 | Mode | What it does |
@@ -8,6 +12,18 @@ Start domestic hot water heating from Loxone. The plugin combines Modbus TCP and
 | Legionella preheating | Heats water to 54 °C. Once the heat pump completes its cycle, Loxone can enable the separate electric heater to reach 61 °C. |
 
 **Tested hardware** is the Alpha innotec LWCV 122R3 with Luxtronik 2.1, device ID `LW 12`, controller ID `CMD_9` and firmware `V3.92.3`. Validate other combinations before use. The tested profile uses automatic hot water, 10 K hysteresis and a 54 °C Extra profile.
+
+![English dashboard with synthetic readings](docs/dashboard-en.png)
+
+## Compatibility
+
+| Platform | Scope |
+| --- | --- |
+| LoxBerry 4, systemd, Python 3.9+ | Installer tested on 4.0.1.5 using an isolated filesystem, synthetic settings, loopback networking and a simulated systemd manager. |
+| LWCV 122R3, Luxtronik 2.1, V3.92.3 | Reference profile with a German controller display. The five-minute handover is regression-tested offline. |
+| Different hardware, language or firmware | Unverified. The controller checks may stop a request. |
+
+The plugin temporarily changes controller settings and can start physical heating. Keep equipment safeguards active. The tank temperature alone does not establish hygienic effectiveness.
 
 ## Heating request flow
 
@@ -42,11 +58,17 @@ flowchart TD
 
 3. Open **Luxtronik** over HTTPS and select English or German in the header. Under **Settings**, you can update the controller credentials and generate or copy the API token. **Save settings** applies changes when the service is idle. Enter the same token in Loxone.
 
+### Upgrading
+
+From 1.3.1 install the new ZIP manually once. Version 1.4.0 advertises the stable feed through GitHub Releases. Review automatic update preferences in LoxBerry after installing. New installations may enable automatic stable updates by default. Use notifications instead if you need a supervised maintenance window.
+
 Version 1.3.1 uses the saved controller address for both Modbus and WebSocket immediately after startup. After an upgrade, verify the address in Settings and keep the existing state file. The upgrade preserves the preheat cooldown when that file is retained.
 
 LoxBerry needs access to the heat pump via Modbus TCP (502) and WebSocket (8214). Run one instance per controller. Before upgrading, wait for any active run to end and securely back up `config/plugins/luxwarmwasser` and `data/plugins/luxwarmwasser` with their file permissions. The LoxBerry installer can replace them. If the plugin ID changes, uninstall the previous instance before restoring the saved data to the new one.
 
 ## Connect Loxone
+
+Try the [offline simulation and XML templates](examples/README.md) in a separate project. The release includes a dedicated examples ZIP. Replace placeholders locally. Never share a configured copy.
 
 Create a virtual HTTP output with base URL `http://LOXBERRY:8074`. Use `POST` and the header `Authorization: Bearer <TOKEN>` for both On and Off.
 
@@ -65,18 +87,19 @@ The response `{"status":"ok"}` confirms the service is reachable. Writes require
 
 ## Recovery and handover
 
-Use a ten-second status poll. The service rechecks the controller during the first 45 seconds after a successful preheat. A valid sample must be at most 15 seconds old. A lost or invalid reading revokes the pending handover. Loxone must independently check its boiler temperature and the current sequence. A failed preheat blocks further preheat starts for five hours, including across service restarts. An unavailable controller page can trigger at most two additional read-only checks at ten-second intervals. A role, temperature setting, firmware or display mismatch stops the request. The dashboard identifies the failed check. Return the controller to its normal idle view and verify the expected baseline before the next scheduled attempt.
+Poll both the status and the independent tank sensor every ten seconds where possible. The default heating limit is two hours or the controller's shorter Extra duration. The separate handover window opens after preheating ends. The service rechecks the controller for up to five minutes. A restart closes a pending handover. Loxone must latch a valid permit only once for the current run and clear it at the cutoff, on cancellation, on sensor failure or on timeout. A valid sample must be at most 15 seconds old. A lost or invalid reading revokes the pending handover. Loxone must independently check its boiler temperature and the current sequence. A failed preheat blocks further preheat starts for five hours, including across service restarts. An unavailable controller page can trigger at most two additional read-only checks at ten-second intervals. A role, temperature setting, firmware or display mismatch stops the request. The dashboard identifies the failed check. Return the controller to its normal idle view and verify the expected baseline before the next scheduled attempt.
 
 The additional numeric fields on the Loxone status endpoint are "manual_failed" (failed manual sequence, otherwise zero) and "retry_after" (remaining preheat cooldown in seconds). The controller must also latch the failure for the current charging window. Do not reset the sequence counter after a restart.
 
 ## Development
 
-Run `python -B -m unittest discover -s core`. The plugin's **About and help** section includes configuration examples and hardware requirements.
+Install websocket-client 1.9.0 on Python 3.9 or use `python -m pip install -r core/requirements.txt` on newer Python. Run `python -B -m unittest discover -s core`. Generate the installer, sample project, release feed and checksums in a clean checkout with `python -B release_assets.py`. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md). The plugin's **About and help** section includes configuration examples and hardware requirements.
 
 ## Version history
 
 | Version | Changes |
 | --- | --- |
+| 1.4.0 | Increased the checked handover window to five minutes, invalidated saved permits on restart and protected configuration during upgrades. Added the stable update channel, tested examples, bilingual guides and automated release checks. |
 | 1.3.1 | Fixed the controller address used for WebSocket checks at service startup. Added regression tests for initial configuration and environment overrides. |
 | 1.3.0 | Added bounded baseline diagnostics, persisted preheat cooldown, fresh handover checks and manual failure feedback. |
 | 1.2.3 | Added English and German dashboard translations and a saved language preference. |

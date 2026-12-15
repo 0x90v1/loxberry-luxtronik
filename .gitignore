@@ -21,3 +21,6 @@ state.json
 settings.json
 configured
 .settings-*
+
+/dist/
+!/examples/Luxtronik-demo.Loxone
