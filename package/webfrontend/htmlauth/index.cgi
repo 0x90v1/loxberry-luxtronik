@@ -49,6 +49,11 @@ TEXT = {
                        "Adressen oder Zugangsdaten haben ein ungültiges Format."),
     "save_failed": ("Settings could not be saved.", "Einstellungen konnten nicht gespeichert werden."),
     "unavailable": ("The service is currently unreachable.", "Der Dienst ist derzeit nicht erreichbar."),
+    "sequence_no": ("Last request number", "Letzte Auftragsnummer"),
+    "deliveries": ("Deliveries", "Zustellungen"),
+    "request_history": ("Recent heat pump requests", "Letzte Aufträge an die Wärmepumpe"),
+    "finish": ("Result", "Ergebnis"),
+    "times": ("Request, compressor, end (UTC)", "Auftrag, Verdichter, Ende (UTC)"),
     "idle": ("Ready", "Bereit"),
     "queued": ("Request queued", "Anforderung eingereiht"),
     "preparing": ("Preparing the controller", "Regler wird vorbereitet"),
@@ -219,13 +224,41 @@ def warm_water(data, t):
               (t("temperature"), measurement),
               (t("compressor"), t("yes" if data.get("compressor_confirmed") else "no")),
               (t("handover"), t("active" if data.get("handover_ready") else "inactive"))]
+    if data.get("sequence"):
+        values.append((t("sequence_no"), str(data["sequence"])))
+        if data.get("deliveries"):
+            values.append((t("deliveries"), str(data["deliveries"])))
     if data.get("retry_after_seconds"):
         values.append((t("retry"), str(data["retry_after_seconds"])))
     if phase == "queued" and data.get("baseline_attempts"):
         values.append((t("diagnosis"), str(data.get("reason", ""))[:70]))
     if phase == "failed":
         values.append((t("error"), str(data.get("reason", ""))[:100]))
-    return "<dl>" + "".join(f"<div><dt>{label}</dt><dd>{html.escape(value)}</dd></div>" for label, value in values) + "</dl>"
+    from datetime import datetime, timezone
+    rows = []
+    for entry in reversed(data.get("recent_runs", [])[-10:]):
+        def timestamp(key):
+            stamp = entry.get(key)
+            try:
+                return datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d %H:%M") if stamp else "?"
+            except (ValueError, TypeError, OSError, OverflowError):
+                return "?"
+        when = " / ".join(timestamp(k) for k in ("requested_at", "compressor_started_at", "finished_at"))
+        temp = entry.get("last_sample_c")
+        measurement = f"{temp:.1f} °C" if type(temp) in (int, float) else "?"
+        phase = entry.get("phase")
+        result = t(phase if phase in PHASES else "unknown") + " (" + str(entry.get("reason", "?"))[:70] + ")"
+        initial = entry.get("initial_temperature_c")
+        if type(initial) in (int, float):
+            measurement = f"{initial:.1f} °C → " + measurement
+        cells = [when, str(entry.get("sequence", "?")), str(entry.get("deliveries", "?")), measurement, result]
+        rows.append("<tr>" + "".join("<td>" + html.escape(value) + "</td>" for value in cells) + "</tr>")
+    journal = ""
+    if rows:
+        head = "".join("<th>" + t(label) + "</th>" for label in ("times", "sequence_no", "deliveries", "temperature", "finish"))
+        journal = ("<details><summary>" + t("request_history") + "</summary><table><thead><tr>" + head
+                   + "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></details>")
+    return "<dl>" + "".join(f"<div><dt>{label}</dt><dd>{html.escape(value)}</dd></div>" for label, value in values) + "</dl>" + journal
 
 
 def form(current, csrf, lang, https_url, t):
@@ -280,7 +313,7 @@ def help_content(base_url, t):
 <p>{t('sequence').format(value=placeholder)}</p>
 <p>{t('virtual_input').format(url=base_url)}
 <code>"phase":&#92;v</code>, <code>"busy":&#92;v</code>, <code>"manual_done":&#92;v</code>,
-<code>"legionella_ready":&#92;v</code>, <code>"legionella_failed":&#92;v</code>.</p>
+<code>"delivery_api":&#92;v</code>, <code>"legionella_ack":&#92;v</code>, <code>"legionella_started":&#92;v</code>, <code>"legionella_no_start":&#92;v</code>, <code>"legionella_ready":&#92;v</code>, <code>"legionella_failed":&#92;v</code>.</p>
 <code>"manual_failed":&#92;v</code>, <code>"retry_after":&#92;v</code>
 <p>{t('status_codes')} {t('heater')}</p>
 </details>

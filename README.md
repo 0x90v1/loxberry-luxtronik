@@ -60,7 +60,7 @@ flowchart TD
 
 ### Upgrading
 
-From 1.3.1 install the new ZIP manually once. Version 1.4.0 advertises the stable feed through GitHub Releases. Review automatic update preferences in LoxBerry after installing. New installations may enable automatic stable updates by default. Use notifications instead if you need a supervised maintenance window.
+From 1.3.1 install the new ZIP manually once. Since 1.4.0 the plugin advertises the stable feed through GitHub Releases. Review automatic update preferences in LoxBerry after installing. New installations may enable automatic stable updates by default. Use notifications instead if you need a supervised maintenance window.
 
 Version 1.3.1 uses the saved controller address for both Modbus and WebSocket immediately after startup. After an upgrade, verify the address in Settings and keep the existing state file. The upgrade preserves the preheat cooldown when that file is retained.
 
@@ -85,6 +85,21 @@ curl --fail http://LOXBERRY:8074/health
 
 The response `{"status":"ok"}` confirms the service is reachable. Writes require a valid token and the configured Miniserver IP or loopback. Status endpoints are readable from any allowed network route. Keep port 8074 on a trusted LAN because it uses HTTP. On LoxBerry, the service account stores credentials as plaintext in `settings.json` with mode `0600`.
 
+### Acknowledgements and delivery retries
+
+Version 1.5.0 reports `delivery_api=1` in `GET /loxone/status`. Keep the current sequence across restarts. Treat a missing response as unknown. Check the following values against the same positive sequence.
+
+| Signal | Meaning |
+| --- | --- |
+| `manual_ack` or `legionella_ack` | The service saved this request. A receipt alone never releases the electric heater. |
+| `legionella_started` | Two compressor samples confirmed a domestic hot water start. This signal requires fresh data in the heating phase. Latch it for the current run only. |
+| `legionella_ready` | The preheat completed and the handover is still valid. Check that the service is idle and the local sensor is valid and at least 54 °C. |
+| `legionella_failed` and `legionella_no_start` | The first reports failure. The second identifies a missing Extra or compressor confirmation. Check the reason and respect `retry_after` before requesting a new run. |
+
+If the first response goes missing, resend the same positive sequence to `POST /loxone/redeliver` using the same headers and body as the preheat command. For example, retry after 60 and 120 seconds and alert after 180 seconds. Zero on this endpoint has no effect. Zero on the original command still cancels the corresponding mode. A retry can deliver a missing request. It cannot restart an accepted run, extend its deadline or renew an expired handover. Stop retries on a matching receipt or failure. Check the actual state before acting on a timeout.
+
+The local dashboard shows the last ten results. The service keeps up to 64 finished requests in its existing state file with UTC timestamps, temperatures, delivery count and outcome when available. Only loopback requests to `GET /status` include this history. Upgrading preserves the previous result where available. Older records can have missing fields.
+
 ## Recovery and handover
 
 Poll both the status and the independent tank sensor every ten seconds where possible. The default heating limit is two hours or the controller's shorter Extra duration. The separate handover window opens after preheating ends. The service rechecks the controller for up to five minutes. A restart closes a pending handover. Loxone must latch a valid permit only once for the current run and clear it at the cutoff, on cancellation, on sensor failure or on timeout. A valid sample must be at most 15 seconds old. A lost or invalid reading revokes the pending handover. Loxone must independently check its boiler temperature and the current sequence. A failed preheat blocks further preheat starts for five hours, including across service restarts. An unavailable controller page can trigger at most two additional read-only checks at ten-second intervals. A role, temperature setting, firmware or display mismatch stops the request. The dashboard identifies the failed check. Return the controller to its normal idle view and verify the expected baseline before the next scheduled attempt.
@@ -99,6 +114,7 @@ Install websocket-client 1.9.0 on Python 3.9 or use `python -m pip install -r co
 
 | Version | Changes |
 | --- | --- |
+| 1.5.0 | Added durable request receipts, duplicate-safe preheat retries, separate compressor confirmation, start failure reporting and a local run history. |
 | 1.4.0 | Increased the checked handover window to five minutes, invalidated saved permits on restart and protected configuration during upgrades. Added the stable update channel, tested examples, bilingual guides and automated release checks. |
 | 1.3.1 | Fixed the controller address used for WebSocket checks at service startup. Added regression tests for initial configuration and environment overrides. |
 | 1.3.0 | Added bounded baseline diagnostics, persisted preheat cooldown, fresh handover checks and manual failure feedback. |
