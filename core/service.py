@@ -27,6 +27,8 @@ HANDOVER_SECONDS = 300
 MAX_SAMPLE_AGE = 15
 LEGIONELLA_RETRY_DELAY = 5 * 3600
 BASELINE_RETRY_SECONDS = 10
+HISTORY_LIMIT = 64
+DELIVERY_API = 1
 ACTIVE = {"queued", "preparing", "confirming", "heating", "ending"}
 MODES = {"legionella", "manual"}
 STATUS_CODES = {"idle": 0, "queued": 10, "preparing": 15, "confirming": 20, "heating": 30,
@@ -144,7 +146,24 @@ class Coordinator:
         self.run = self.state["run"]
         # A persisted success is history, never a new heater permit on startup.
         self.handover_open = False
-        self.published = self.run.copy()
+        # Legacy state has no journal. Preserve its last finished request on first upgrade.
+        if "history" not in self.state:
+            self.state["history"] = []
+            self._record_result()
+        self.published = dict(self.run, recent_runs=self.state["history"])
+
+    def _record_result(self):
+        if self.run.get("phase") not in {"ready", "failed"}:
+            return
+        # The unguessable client request identifier and device settings stay private.
+        fields = ("mode", "sequence", "requested_at", "sent_at", "compressor_started_at",
+                  "finished_at", "phase", "reason", "target_raw", "initial_temperature_c",
+                  "target_reached_at", "compressor_confirmed", "deliveries")
+        item = {key: self.run[key] for key in fields if key in self.run}
+        actual = self.run.get("sample", {}).get("actual")
+        item["last_sample_c"] = actual / 10 if type(actual) in (float, int) else None
+        item["sampled_at"] = self.run.get("sampled_at")
+        self.state["history"] = (self.state["history"] + [item])[-HISTORY_LIMIT:]
 
     @property
     def target(self):
@@ -158,7 +177,7 @@ class Coordinator:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp, self.file)
-        self.published = self.run.copy()
+        self.published = dict(self.run, recent_runs=self.state["history"])
 
     def status(self):
         result = self.published.copy()
@@ -181,8 +200,22 @@ class Coordinator:
 
     def loxone_status(self):
         result = self.status()
+        sequence = result.get("sequence", 0)
+        # Receipt is proof of a persisted request only. Heating and handover remain separate.
+        live = result["phase"] in ACTIVE or result["handover_ready"]
+        ack = sequence if live else 0
+        legio = result.get("mode") == "legionella"
+        running = (result.get("compressor_confirmed") and result.get("sample_age_seconds") is not None
+                   and 0 <= self.now() - result["sampled_at"] <= MAX_SAMPLE_AGE
+                   and not result.get("communication_error") and result["phase"] == "heating")
         return {
             "phase": result["status_code"],
+            "delivery_api": DELIVERY_API,
+            "manual_ack": ack if not legio else 0,
+            "legionella_ack": ack if legio else 0,
+            "legionella_started": ack if legio and running else 0,
+            "legionella_no_start": sequence if legio and result["phase"] == "failed"
+            and result.get("reason") in {"no_compressor_dhw_start", "extra_unconfirmed"} else 0,
             "retry_after": result["retry_after_seconds"],
             "manual_failed": result.get("sequence", 0)
                 if result.get("mode") == "manual" and result["phase"] == "failed" else 0,
@@ -203,7 +236,15 @@ class Coordinator:
 
     def set_loxone_request(self, mode, sequence):
         if sequence:
-            return self.start(f"loxone-{mode}-{sequence}", mode, sequence)
+            with self.lock:
+                request_id = f"loxone-{mode}-{sequence}"
+                if self.run.get("request_id") == request_id and self.run.get("mode") == mode:
+                    # A repeated delivery must never reset a deadline, start again or reopen a permit.
+                    if self.run["phase"] in ACTIVE:
+                        self.run["deliveries"] = self.run.get("deliveries", 1) + 1
+                        self.save()
+                    return 200
+                return self.start(request_id, mode, sequence)
         with self.lock:
             if self.run.get("mode") == mode and self.run.get("sequence"):
                 self.abort_locked(self.run["request_id"])
@@ -224,6 +265,7 @@ class Coordinator:
                         "command_accepted": False, "compressor_confirmed": False}
             if sequence is not None:
                 self.run["sequence"] = sequence
+                self.run["deliveries"] = 1
             self.state["run"] = self.run
             self.state["seen"].append(request_id)
             self.save()
@@ -248,6 +290,7 @@ class Coordinator:
     def finish(self, phase, reason):
         now = self.now()
         self.run.update(phase=phase, reason=reason, finished_at=now)
+        self._record_result()
         self.handover_open = phase == "ready" and self.run.get("mode") == "legionella"
         if self.run.get("mode") == "legionella" and phase == "failed":
             self.state["retry_after"] = now + LEGIONELLA_RETRY_DELAY
@@ -358,6 +401,7 @@ class Coordinator:
             self.observe(sample)
 
     def prepare(self, sample):
+        self.run.setdefault("initial_temperature_c", sample.actual / 10)
         if self.now() >= self.run["start_deadline"]:
             self.finish("failed", "start_window_elapsed")
         elif sample.fault:
@@ -540,7 +584,10 @@ def make_handler(coordinator, token, loxone_peer=None, current_access=None):
             if self.path == "/health":
                 self.emit(200, {"status": "ok"})
             elif self.path == "/status":
-                self.emit(200, coordinator.status())
+                details = coordinator.status()
+                if self.client_address[0] not in {"127.0.0.1", "::1"}:
+                    details.pop("recent_runs", None)
+                self.emit(200, details)
             elif self.path == "/loxone/status":
                 self.emit(200, coordinator.loxone_status())
             else:
@@ -553,7 +600,8 @@ def make_handler(coordinator, token, loxone_peer=None, current_access=None):
                     and hmac.compare_digest(auth, expected))
 
         def do_POST(self):
-            modes = {"/loxone/manual": "manual", "/loxone/legionella": "legionella"}
+            modes = {"/loxone/manual": "manual", "/loxone/legionella": "legionella",
+                     "/loxone/redeliver": "legionella"}
             if self.path not in {"/start", "/stop", *modes}:
                 self.emit(404, {"error": "unknown_endpoint"})
                 return
@@ -590,7 +638,11 @@ def make_handler(coordinator, token, loxone_peer=None, current_access=None):
                 if not self.authorized():
                     code, response = 401, {"error": "unauthorized"}
                 elif self.path in modes:
-                    code = coordinator.set_loxone_request(modes[self.path], sequence)
+                    # An auxiliary retry output going low must not cancel the main request.
+                    if self.path == "/loxone/redeliver" and not sequence:
+                        code = 200
+                    else:
+                        code = coordinator.set_loxone_request(modes[self.path], sequence)
                     response = {"sequence": sequence}
                 else:
                     code = coordinator.start(request_id, body["mode"]) if self.path == "/start" else coordinator.abort(request_id)
